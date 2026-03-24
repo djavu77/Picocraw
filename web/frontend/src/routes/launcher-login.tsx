@@ -1,5 +1,5 @@
 import { IconLanguage, IconMoon, IconSun } from "@tabler/icons-react"
-import { createFileRoute } from "@tanstack/react-router"
+import { createFileRoute, useRouter } from "@tanstack/react-router"
 import * as React from "react"
 import { useTranslation } from "react-i18next"
 
@@ -22,29 +22,55 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useTheme } from "@/hooks/use-theme"
 
+/** Dedupe URL-token auto-login across React Strict Mode double-invoked effects. */
+const urlTokenAutoLoginStarted = new Set<string>()
+
 function LauncherLoginPage() {
   const { t, i18n } = useTranslation()
   const { theme, toggleTheme } = useTheme()
-  const [token, setToken] = React.useState("")
+  const router = useRouter()
+  const { token: tokenFromSearch } = Route.useSearch()
+  const [token, setToken] = React.useState(tokenFromSearch ?? "")
   const [submitting, setSubmitting] = React.useState(false)
   const [error, setError] = React.useState("")
 
+  const loginWithToken = React.useCallback(
+    async (tokenValue: string) => {
+      setError("")
+      setSubmitting(true)
+      try {
+        const ok = await postLauncherDashboardLogin(tokenValue)
+        if (ok) {
+          globalThis.location.assign("/")
+          return
+        }
+        setError(t("launcherLogin.errorInvalid"))
+      } catch {
+        setError(t("launcherLogin.errorNetwork"))
+      } finally {
+        setSubmitting(false)
+      }
+    },
+    [t],
+  )
+
+  React.useEffect(() => {
+    const v = tokenFromSearch
+    if (!v) return
+    if (urlTokenAutoLoginStarted.has(v)) return
+    urlTokenAutoLoginStarted.add(v)
+    setToken(v)
+    void router.navigate({
+      to: "/launcher-login",
+      search: { token: undefined },
+      replace: true,
+    })
+    void loginWithToken(v)
+  }, [tokenFromSearch, router, loginWithToken])
+
   const onSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    setError("")
-    setSubmitting(true)
-    try {
-      const ok = await postLauncherDashboardLogin(token)
-      if (ok) {
-        globalThis.location.assign("/")
-        return
-      }
-      setError(t("launcherLogin.errorInvalid"))
-    } catch {
-      setError(t("launcherLogin.errorNetwork"))
-    } finally {
-      setSubmitting(false)
-    }
+    await loginWithToken(token)
   }
 
   return (
@@ -120,5 +146,11 @@ function LauncherLoginPage() {
 }
 
 export const Route = createFileRoute("/launcher-login")({
+  validateSearch: (
+    raw: Record<string, unknown>,
+  ): { token: string | undefined } => {
+    const t = typeof raw.token === "string" ? raw.token.trim() : ""
+    return { token: t.length > 0 ? t : undefined }
+  },
   component: LauncherLoginPage,
 })
