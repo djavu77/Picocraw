@@ -14,6 +14,15 @@
     "config": "Config",
     "logs": "Logs"
   },
+  "launcherLogin": {
+    "title": "Launcher access",
+    "description": "Enter the same token as dashboard_token in workspace/launcher-config.json, or the value set in the PICOCLAW_LAUNCHER_TOKEN environment variable.",
+    "tokenLabel": "Token",
+    "tokenPlaceholder": "Enter access token",
+    "submit": "Continue to Dashboard",
+    "errorInvalid": "Invalid token. Please try again.",
+    "errorNetwork": "Network error. Please try again."
+  },
   "chat": {
     "welcome": "How can I help you today?",
     "welcomeDesc": "Ask me about weather, settings, or any other tasks. I'm here to assist you.",

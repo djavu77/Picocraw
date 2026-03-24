@@ -1,6 +1,9 @@
 package launcherconfig
 
 import (
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -14,6 +17,9 @@ const (
 	FileName = "launcher-config.json"
 	// DefaultPort is the default port for the web launcher.
 	DefaultPort = 18800
+
+	// EnvDashboardToken overrides the persisted dashboard token when non-empty.
+	EnvDashboardToken = "PICOCLAW_LAUNCHER_TOKEN"
 )
 
 // Config stores launch parameters for the web backend service.
@@ -21,6 +27,11 @@ type Config struct {
 	Port         int      `json:"port"`
 	Public       bool     `json:"public"`
 	AllowedCIDRs []string `json:"allowed_cidrs,omitempty"`
+	// DashboardToken is the shared secret for browser access to the launcher UI.
+	// When empty on first run, a random value is generated and saved.
+	DashboardToken string `json:"dashboard_token,omitempty"`
+	// AuthSigningKey is a hex-encoded 32-byte secret used to derive the session cookie value.
+	AuthSigningKey string `json:"auth_signing_key,omitempty"`
 }
 
 // Default returns default launcher settings.
@@ -39,6 +50,76 @@ func Validate(cfg Config) error {
 		}
 	}
 	return nil
+}
+
+// EnsureDashboardSecrets ensures auth_signing_key and (unless env overrides) a persisted
+// dashboard_token exist. It returns the effective token (env wins over file), signing key
+// bytes, whether the config file was written, whether a new random dashboard_token was
+// persisted this run, and any error.
+func EnsureDashboardSecrets(path string, cfg *Config) (effectiveToken string, signingKey []byte, saved bool, newPersistedDashboardToken bool, err error) {
+	if cfg == nil {
+		return "", nil, false, false, fmt.Errorf("nil config")
+	}
+
+	changed := false
+	var newDashTok bool
+
+	if strings.TrimSpace(cfg.AuthSigningKey) == "" {
+		if err := regenerateAuthSigningKey(cfg); err != nil {
+			return "", nil, false, false, err
+		}
+		changed = true
+	}
+	signingKey, err = hex.DecodeString(cfg.AuthSigningKey)
+	if err != nil || len(signingKey) != 32 {
+		if err := regenerateAuthSigningKey(cfg); err != nil {
+			return "", nil, false, false, err
+		}
+		changed = true
+		signingKey, err = hex.DecodeString(cfg.AuthSigningKey)
+		if err != nil || len(signingKey) != 32 {
+			return "", nil, false, false, fmt.Errorf("invalid auth_signing_key")
+		}
+	}
+
+	effectiveToken = strings.TrimSpace(os.Getenv(EnvDashboardToken))
+	if effectiveToken == "" {
+		if strings.TrimSpace(cfg.DashboardToken) == "" {
+			tok, genErr := randomDashboardToken()
+			if genErr != nil {
+				return "", nil, false, false, genErr
+			}
+			cfg.DashboardToken = tok
+			changed = true
+			newDashTok = true
+		}
+		effectiveToken = cfg.DashboardToken
+	}
+
+	if changed {
+		if err := Save(path, *cfg); err != nil {
+			return "", nil, false, false, err
+		}
+		return effectiveToken, signingKey, true, newDashTok, nil
+	}
+	return effectiveToken, signingKey, false, false, nil
+}
+
+func regenerateAuthSigningKey(cfg *Config) error {
+	buf := make([]byte, 32)
+	if _, err := rand.Read(buf); err != nil {
+		return err
+	}
+	cfg.AuthSigningKey = hex.EncodeToString(buf)
+	return nil
+}
+
+func randomDashboardToken() (string, error) {
+	buf := make([]byte, 24)
+	if _, err := rand.Read(buf); err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(buf), nil
 }
 
 // NormalizeCIDRs trims entries, removes empty values, and deduplicates CIDRs.

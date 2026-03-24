@@ -156,6 +156,12 @@ func main() {
 		logger.Fatalf("Invalid port %q: %v", effectivePort, err)
 	}
 
+	dashboardToken, dashboardSigningKey, dashCfgSaved, newDashTok, dashErr := launcherconfig.EnsureDashboardSecrets(launcherPath, &launcherCfg)
+	if dashErr != nil {
+		logger.Fatalf("Dashboard auth setup failed: %v", dashErr)
+	}
+	dashboardSessionCookie := middleware.SessionCookieValue(dashboardSigningKey, dashboardToken)
+
 	// Determine listen address
 	var addr string
 	if effectivePublic {
@@ -166,6 +172,11 @@ func main() {
 
 	// Initialize Server components
 	mux := http.NewServeMux()
+
+	api.RegisterLauncherAuthRoutes(mux, api.LauncherAuthRouteOpts{
+		DashboardToken: dashboardToken,
+		SessionCookie:  dashboardSessionCookie,
+	})
 
 	// API Routes (e.g. /api/status)
 	apiHandler = api.NewHandler(absPath)
@@ -183,10 +194,15 @@ func main() {
 		logger.Fatalf("Invalid allowed CIDR configuration: %v", err)
 	}
 
+	dashAuth := middleware.LauncherDashboardAuth(middleware.LauncherDashboardAuthConfig{
+		ExpectedCookie: dashboardSessionCookie,
+		Token:          dashboardToken,
+	}, accessControlledMux)
+
 	// Apply middleware stack
 	handler := middleware.Recoverer(
 		middleware.Logger(
-			middleware.JSONContentType(accessControlledMux),
+			middleware.JSONContentType(dashAuth),
 		),
 	)
 
@@ -203,6 +219,15 @@ func main() {
 			}
 		}
 		fmt.Println()
+	}
+
+	if os.Getenv(launcherconfig.EnvDashboardToken) != "" {
+		logger.InfoC("web", "Dashboard token: environment "+launcherconfig.EnvDashboardToken)
+	} else if dashCfgSaved {
+		logger.InfoC("web", fmt.Sprintf("Launcher settings updated: %s", launcherPath))
+	}
+	if newDashTok && enableConsole {
+		fmt.Fprintf(os.Stderr, "\n  Dashboard token (save this): %s\n\n", dashboardToken)
 	}
 
 	// Log startup info to file
