@@ -156,7 +156,10 @@ func main() {
 		logger.Fatalf("Invalid port %q: %v", effectivePort, err)
 	}
 
-	dashboardToken, dashboardSigningKey, dashCfgSaved, newDashTok, dashErr := launcherconfig.EnsureDashboardSecrets(launcherPath, &launcherCfg)
+	dashboardToken, dashboardSigningKey, dashCfgSaved, newDashTok, dashErr := launcherconfig.EnsureDashboardSecrets(
+		launcherPath,
+		&launcherCfg,
+	)
 	if dashErr != nil {
 		logger.Fatalf("Dashboard auth setup failed: %v", dashErr)
 	}

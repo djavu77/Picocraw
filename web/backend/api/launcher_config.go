@@ -68,11 +68,11 @@ func (h *Handler) handleUpdateLauncherConfig(w http.ResponseWriter, r *http.Requ
 	}
 
 	cfg := launcherconfig.Config{
-		Port:            payload.Port,
-		Public:          payload.Public,
-		AllowedCIDRs:    append([]string(nil), payload.AllowedCIDRs...),
-		DashboardToken:  prev.DashboardToken,
-		AuthSigningKey:    prev.AuthSigningKey,
+		Port:           payload.Port,
+		Public:         payload.Public,
+		AllowedCIDRs:   append([]string(nil), payload.AllowedCIDRs...),
+		DashboardToken: prev.DashboardToken,
+		AuthSigningKey: prev.AuthSigningKey,
 	}
 	if err := launcherconfig.Validate(cfg); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)

@@ -118,7 +118,10 @@ func TestEnsureDashboardSecrets_EnvOverridesFile(t *testing.T) {
 	path := filepath.Join(dir, "launcher-config.json")
 	cfg := Config{Port: 18802, Public: false, DashboardToken: "file-token"}
 
-	tok, _, _, _, err := EnsureDashboardSecrets(path, &cfg)
+	tok, signingKey, saved, newTok, err := EnsureDashboardSecrets(path, &cfg)
+	_ = signingKey
+	_ = saved
+	_ = newTok
 	if err != nil {
 		t.Fatalf("EnsureDashboardSecrets() error = %v", err)
 	}

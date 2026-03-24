@@ -56,7 +56,10 @@ func Validate(cfg Config) error {
 // dashboard_token exist. It returns the effective token (env wins over file), signing key
 // bytes, whether the config file was written, whether a new random dashboard_token was
 // persisted this run, and any error.
-func EnsureDashboardSecrets(path string, cfg *Config) (effectiveToken string, signingKey []byte, saved bool, newPersistedDashboardToken bool, err error) {
+func EnsureDashboardSecrets(
+	path string,
+	cfg *Config,
+) (effectiveToken string, signingKey []byte, saved bool, newPersistedDashboardToken bool, err error) {
 	if cfg == nil {
 		return "", nil, false, false, fmt.Errorf("nil config")
 	}
@@ -65,15 +68,15 @@ func EnsureDashboardSecrets(path string, cfg *Config) (effectiveToken string, si
 	var newDashTok bool
 
 	if strings.TrimSpace(cfg.AuthSigningKey) == "" {
-		if err := regenerateAuthSigningKey(cfg); err != nil {
-			return "", nil, false, false, err
+		if regErr := regenerateAuthSigningKey(cfg); regErr != nil {
+			return "", nil, false, false, regErr
 		}
 		changed = true
 	}
 	signingKey, err = hex.DecodeString(cfg.AuthSigningKey)
 	if err != nil || len(signingKey) != 32 {
-		if err := regenerateAuthSigningKey(cfg); err != nil {
-			return "", nil, false, false, err
+		if regErr := regenerateAuthSigningKey(cfg); regErr != nil {
+			return "", nil, false, false, regErr
 		}
 		changed = true
 		signingKey, err = hex.DecodeString(cfg.AuthSigningKey)
