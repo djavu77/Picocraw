@@ -51,6 +51,16 @@ PicoClaw 将数据存储在您配置的工作区中（默认：`~/.picoclaw/work
 
 > **提示：** 对 `AGENT.md`、`SOUL.md`、`USER.md` 和 `memory/MEMORY.md` 的修改会通过文件修改时间（mtime）在运行时自动检测。**无需重启 gateway**，Agent 将在下一次请求时自动加载最新内容。
 
+### Web 启动器控制台
+
+用 **picoclaw-launcher** 在浏览器里打开控制台时，需要先登录。首次运行会在你的主配置文件旁边自动生成 `launcher-config.json`，里面保存访问口令和用于浏览器会话的密钥，请当作敏感信息保管。
+
+- **文件在哪**：与 `config.json` 同一目录（若设置了 `PICOCLAW_CONFIG`，则与它所指的文件同目录）。启动器专用配置的文件名是 `launcher-config.json`。
+- **改口令（临时）**：设置环境变量 `PICOCLAW_LAUNCHER_TOKEN` 可指定本次运行使用的口令，**不会**写回文件。
+- **平时怎么用**：在浏览器里按登录页提示输入口令即可；也支持在登录页链接里带上口令（登录成功后地址栏里的口令会被去掉，类似 Jupyter）。
+
+> **进阶**：自己写脚本调控制台接口时，可在请求头加上 `Authorization: Bearer <口令>`，或使用已在浏览器里登录过的会话。
+
 ### 技能来源 (Skill Sources)
 
 默认情况下，技能会按以下顺序加载：
