@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/sipeed/picoclaw/web/backend/middleware"
 )
@@ -25,7 +24,7 @@ type launcherAuthLoginBody struct {
 func RegisterLauncherAuthRoutes(mux *http.ServeMux, opts LauncherAuthRouteOpts) {
 	secure := opts.SecureCookie
 	if secure == nil {
-		secure = defaultSecureCookie
+		secure = middleware.DefaultLauncherDashboardSecureCookie
 	}
 	h := &launcherAuthHandlers{
 		token:         opts.DashboardToken,
@@ -43,13 +42,6 @@ type launcherAuthHandlers struct {
 	secureCookie  func(*http.Request) bool
 }
 
-func defaultSecureCookie(r *http.Request) bool {
-	if r.TLS != nil {
-		return true
-	}
-	return strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
-}
-
 func (h *launcherAuthHandlers) handleLogin(w http.ResponseWriter, r *http.Request) {
 	var body launcherAuthLoginBody
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -64,30 +56,13 @@ func (h *launcherAuthHandlers) handleLogin(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	http.SetCookie(w, &http.Cookie{
-		Name:     middleware.LauncherDashboardCookieName,
-		Value:    h.sessionCookie,
-		Path:     "/",
-		MaxAge:   30 * 24 * 3600,
-		HttpOnly: true,
-		SameSite: http.SameSiteLaxMode,
-		Secure:   h.secureCookie(r),
-	})
+	middleware.SetLauncherDashboardSessionCookie(w, r, h.sessionCookie, h.secureCookie)
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = w.Write([]byte(`{"status":"ok"}`))
 }
 
 func (h *launcherAuthHandlers) handleLogout(w http.ResponseWriter, r *http.Request) {
-	http.SetCookie(w, &http.Cookie{
-		Name:     middleware.LauncherDashboardCookieName,
-		Value:    "",
-		Path:     "/",
-		MaxAge:   -1,
-		HttpOnly: true,
-		SameSite: http.SameSiteLaxMode,
-		Secure:   h.secureCookie(r),
-		Expires:  time.Unix(0, 0),
-	})
+	middleware.ClearLauncherDashboardSessionCookie(w, r, h.secureCookie)
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = w.Write([]byte(`{"status":"ok"}`))
 }
