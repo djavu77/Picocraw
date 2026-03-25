@@ -182,8 +182,10 @@ func joinClientVisibleHostPort(r *http.Request, host string, serverListenPort in
 	return net.JoinHostPort(host, clientVisiblePort(r, serverListenPort))
 }
 
-// picoWebUIAddr is host:port for the web UI as seen by the browser (used for /pico/* proxies).
-func (h *Handler) picoWebUIAddr(r *http.Request, cfg *config.Config) string {
+// picoWebUIAddr is host:port for URLs returned to the browser (/pico/ws, /pico/events, /pico/send).
+// It must match the HTTP Host the client used (or X-Forwarded-*), not cfg.Gateway.Host — otherwise
+// e.g. page on localhost with ws_url 127.0.0.1 omits cookies and the dashboard auth handshake fails.
+func (h *Handler) picoWebUIAddr(r *http.Request) string {
 	wsPort := h.serverPort
 	if wsPort == 0 {
 		wsPort = 18800 // default web server port
@@ -191,21 +193,18 @@ func (h *Handler) picoWebUIAddr(r *http.Request, cfg *config.Config) string {
 	if fwdHost := forwardedHostFirst(r); fwdHost != "" {
 		return joinClientVisibleHostPort(r, fwdHost, wsPort)
 	}
-	host := h.effectiveGatewayBindHost(cfg)
-	if host == "" || host == "0.0.0.0" {
-		host = requestHostName(r)
-	}
+	host := requestHostName(r)
 	return net.JoinHostPort(host, strconv.Itoa(wsPort))
 }
 
-func (h *Handler) buildWsURL(r *http.Request, cfg *config.Config) string {
-	return requestWSScheme(r) + "://" + h.picoWebUIAddr(r, cfg) + "/pico/ws"
+func (h *Handler) buildWsURL(r *http.Request) string {
+	return requestWSScheme(r) + "://" + h.picoWebUIAddr(r) + "/pico/ws"
 }
 
-func (h *Handler) buildPicoEventsURL(r *http.Request, cfg *config.Config) string {
-	return requestHTTPScheme(r) + "://" + h.picoWebUIAddr(r, cfg) + "/pico/events"
+func (h *Handler) buildPicoEventsURL(r *http.Request) string {
+	return requestHTTPScheme(r) + "://" + h.picoWebUIAddr(r) + "/pico/events"
 }
 
-func (h *Handler) buildPicoSendURL(r *http.Request, cfg *config.Config) string {
-	return requestHTTPScheme(r) + "://" + h.picoWebUIAddr(r, cfg) + "/pico/send"
+func (h *Handler) buildPicoSendURL(r *http.Request) string {
+	return requestHTTPScheme(r) + "://" + h.picoWebUIAddr(r) + "/pico/send"
 }
