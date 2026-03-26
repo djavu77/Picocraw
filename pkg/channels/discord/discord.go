@@ -356,10 +356,6 @@ func (c *DiscordChannel) handleMessage(s *discordgo.Session, m *discordgo.Messag
 		return
 	}
 
-	if c.handleVoiceCommand(s, m) {
-		return
-	}
-
 	// Check allowlist first to avoid downloading attachments for rejected users
 	sender := bus.SenderInfo{
 		Platform:    "discord",
@@ -378,6 +374,10 @@ func (c *DiscordChannel) handleMessage(s *discordgo.Session, m *discordgo.Messag
 		logger.DebugCF("discord", "Message rejected by allowlist", map[string]any{
 			"user_id": m.Author.ID,
 		})
+		return
+	}
+
+	if c.handleVoiceCommand(s, m) {
 		return
 	}
 
