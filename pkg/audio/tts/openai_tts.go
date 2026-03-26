@@ -97,7 +97,7 @@ func (t *OpenAITTSProvider) Name() string {
 }
 
 func (t *OpenAITTSProvider) Synthesize(ctx context.Context, text string) (io.ReadCloser, error) {
-	logger.InfoCF("voice-tts", "Starting TTS synthesis", map[string]any{"text_len": len(text)})
+	logger.DebugCF("voice-tts", "Starting TTS synthesis", map[string]any{"text_len": len(text)})
 
 	reqBody := map[string]any{
 		"model":           t.model,
