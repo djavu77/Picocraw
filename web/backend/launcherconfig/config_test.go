@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/sipeed/picoclaw/web/backend/middleware"
 )
 
 func TestLoadReturnsFallbackWhenMissing(t *testing.T) {
@@ -72,6 +74,59 @@ func TestValidateRejectsInvalidCIDR(t *testing.T) {
 	})
 	if err == nil {
 		t.Fatal("Validate() expected error for invalid CIDR")
+	}
+}
+
+func TestEnsureDashboardSecrets_GeneratesAndPersists(t *testing.T) {
+	t.Setenv(EnvDashboardToken, "")
+	dir := t.TempDir()
+	path := filepath.Join(dir, "launcher-config.json")
+	cfg := Config{Port: 18801, Public: false}
+
+	tok, key, saved, newTok, err := EnsureDashboardSecrets(path, &cfg)
+	if err != nil {
+		t.Fatalf("EnsureDashboardSecrets() error = %v", err)
+	}
+	if !saved || !newTok || tok == "" || len(key) != 32 {
+		t.Fatalf("unexpected first run: saved=%v newTok=%v tok=%q keyLen=%d", saved, newTok, tok, len(key))
+	}
+	if cfg.DashboardToken == "" || cfg.AuthSigningKey == "" {
+		t.Fatal("cfg should hold persisted secrets")
+	}
+	mac := middleware.SessionCookieValue(key, tok)
+	if mac == "" {
+		t.Fatal("empty session mac")
+	}
+
+	// Second run: load from disk, no new persisted token.
+	cfg2, err := Load(path, Default())
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	tok2, key2, saved2, newTok2, err := EnsureDashboardSecrets(path, &cfg2)
+	if err != nil {
+		t.Fatalf("EnsureDashboardSecrets() second error = %v", err)
+	}
+	if tok2 != tok || string(key2) != string(key) || saved2 || newTok2 {
+		t.Fatalf("second run drift: tok=%q vs %q saved=%v newTok=%v", tok, tok2, saved2, newTok2)
+	}
+}
+
+func TestEnsureDashboardSecrets_EnvOverridesFile(t *testing.T) {
+	t.Setenv(EnvDashboardToken, "env-only-token-override")
+	dir := t.TempDir()
+	path := filepath.Join(dir, "launcher-config.json")
+	cfg := Config{Port: 18802, Public: false, DashboardToken: "file-token"}
+
+	tok, signingKey, saved, newTok, err := EnsureDashboardSecrets(path, &cfg)
+	_ = signingKey
+	_ = saved
+	_ = newTok
+	if err != nil {
+		t.Fatalf("EnsureDashboardSecrets() error = %v", err)
+	}
+	if tok != "env-only-token-override" {
+		t.Fatalf("token = %q, want env value", tok)
 	}
 }
 

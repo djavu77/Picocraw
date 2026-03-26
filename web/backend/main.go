@@ -16,6 +16,7 @@ import (
 	"flag"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -44,7 +45,10 @@ var (
 
 	server     *http.Server
 	serverAddr string
-	apiHandler *api.Handler
+	// browserLaunchURL is opened by openBrowser() (auto-open + tray "open console").
+	// Includes ?token= for same-machine dashboard login; keep serverAddr without secrets for other use.
+	browserLaunchURL string
+	apiHandler       *api.Handler
 
 	noBrowser *bool
 )
@@ -57,7 +61,7 @@ func main() {
 	console := flag.Bool("console", false, "Console mode, no GUI")
 
 	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "PicoClaw Launcher - A web-based configuration editor\n\n")
+		fmt.Fprintf(os.Stderr, "%s Launcher - A web-based configuration editor\n\n", appName)
 		fmt.Fprintf(os.Stderr, "Usage: %s [options] [config.json]\n\n", os.Args[0])
 		fmt.Fprintf(os.Stderr, "Arguments:\n")
 		fmt.Fprintf(os.Stderr, "  config.json    Path to the configuration file (default: ~/.picoclaw/config.json)\n\n")
@@ -98,8 +102,8 @@ func main() {
 		defer logger.DisableFileLogging()
 	}
 
-	logger.InfoC("web", fmt.Sprintf("%s Launcher %s starting...", appName, appVersion))
-	logger.InfoC("web", fmt.Sprintf("PicoClaw Home: %s", picoHome))
+	logger.InfoC("web", fmt.Sprintf("%s launcher starting (version %s)...", appName, appVersion))
+	logger.InfoC("web", fmt.Sprintf("%s Home: %s", appName, picoHome))
 
 	// Set language from command line or auto-detect
 	if *lang != "" {
@@ -118,7 +122,7 @@ func main() {
 	}
 	err = utils.EnsureOnboarded(absPath)
 	if err != nil {
-		logger.Errorf("Warning: Failed to initialize PicoClaw config automatically: %v", err)
+		logger.Errorf("Warning: Failed to initialize %s config automatically: %v", appName, err)
 	}
 
 	var explicitPort bool
@@ -156,6 +160,15 @@ func main() {
 		logger.Fatalf("Invalid port %q: %v", effectivePort, err)
 	}
 
+	dashboardToken, dashboardSigningKey, dashCfgSaved, newDashTok, dashErr := launcherconfig.EnsureDashboardSecrets(
+		launcherPath,
+		&launcherCfg,
+	)
+	if dashErr != nil {
+		logger.Fatalf("Dashboard auth setup failed: %v", dashErr)
+	}
+	dashboardSessionCookie := middleware.SessionCookieValue(dashboardSigningKey, dashboardToken)
+
 	// Determine listen address
 	var addr string
 	if effectivePublic {
@@ -166,6 +179,11 @@ func main() {
 
 	// Initialize Server components
 	mux := http.NewServeMux()
+
+	api.RegisterLauncherAuthRoutes(mux, api.LauncherAuthRouteOpts{
+		DashboardToken: dashboardToken,
+		SessionCookie:  dashboardSessionCookie,
+	})
 
 	// API Routes (e.g. /api/status)
 	apiHandler = api.NewHandler(absPath)
@@ -183,10 +201,15 @@ func main() {
 		logger.Fatalf("Invalid allowed CIDR configuration: %v", err)
 	}
 
+	dashAuth := middleware.LauncherDashboardAuth(middleware.LauncherDashboardAuthConfig{
+		ExpectedCookie: dashboardSessionCookie,
+		Token:          dashboardToken,
+	}, accessControlledMux)
+
 	// Apply middleware stack
 	handler := middleware.Recoverer(
 		middleware.Logger(
-			middleware.JSONContentType(accessControlledMux),
+			middleware.JSONContentType(dashAuth),
 		),
 	)
 
@@ -205,6 +228,15 @@ func main() {
 		fmt.Println()
 	}
 
+	if os.Getenv(launcherconfig.EnvDashboardToken) != "" {
+		logger.InfoC("web", "Dashboard token: environment "+launcherconfig.EnvDashboardToken)
+	} else if dashCfgSaved {
+		logger.InfoC("web", fmt.Sprintf("Launcher settings updated: %s", launcherPath))
+	}
+	if newDashTok && enableConsole {
+		fmt.Fprintf(os.Stderr, "\n  Dashboard token (save this): %s\n\n", dashboardToken)
+	}
+
 	// Log startup info to file
 	logger.InfoC("web", fmt.Sprintf("Server will listen on http://localhost:%s", effectivePort))
 	if effectivePublic {
@@ -215,6 +247,11 @@ func main() {
 
 	// Share the local URL with the launcher runtime.
 	serverAddr = fmt.Sprintf("http://localhost:%s", effectivePort)
+	if dashboardToken != "" {
+		browserLaunchURL = serverAddr + "?token=" + url.QueryEscape(dashboardToken)
+	} else {
+		browserLaunchURL = serverAddr
+	}
 
 	// Auto-open browser will be handled by the launcher runtime.
 
